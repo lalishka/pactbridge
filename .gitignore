@@ -1,0 +1,7 @@
+data/*.db*
+data/demo-tokens.json
+.pactbridge/
+.taste-skill/
+docs/research/
+node_modules/
+.DS_Store

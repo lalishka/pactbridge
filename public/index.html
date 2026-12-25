@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PactBridge — защита от коллизий и повтора тупиков между ИИ-агентами</title>
+  <link rel="stylesheet" href="/font.css">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <section class="ts-ledger-room workspace-root" aria-label="Рабочее пространство PactBridge">
+      <header class="title">
+        <div class="brand-row">
+          <span class="brand-name ts-title">PactBridge</span>
+          <span class="project-sep" aria-hidden="true">/</span>
+          <span id="project-name" class="project-name">FinFlow Checkout v2</span>
+        </div>
+        <p class="subtitle">Стоп перезаписи кода (409), общая память тупиков (DO NOT RETRY) и авто-захват решений между Cursor, Claude Code, Gemini и Codex — плюс NDA-кольца для подрядчиков.</p>
+      </header>
+
+      <div class="tools" aria-label="Контекст участника и быстрые действия">
+        <label class="actor-picker">
+          <span class="picker-label">Взгляд участника</span>
+          <select id="actor-select" aria-label="Переключить участника и NDA-кольцо"></select>
+        </label>
+        <span id="ring-indicator" class="ring-pill" data-tier="internal">internal</span>
+        <span id="live-status" class="live-status" role="status" aria-live="polite">SSE</span>
+        <button id="btn-autocapture" type="button" class="btn btn-secondary">Авто-захват Git/PR</button>
+        <button id="btn-new-capsule" type="button" class="btn btn-primary">+ Капсула</button>
+      </div>
+
+      <div class="summary-strip" id="summary-strip" aria-label="Сводка состояния проекта"></div>
+
+      <div class="tabs-shell">
+        <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Разделы PactBridge">
+          <button type="button" role="tab" id="tab-capsules" data-tab="capsules" aria-selected="true" focusgroupstart>Реестр решений</button>
+          <button type="button" role="tab" id="tab-handoffs" data-tab="handoffs" aria-selected="false">Эстафеты</button>
+          <button type="button" role="tab" id="tab-leases" data-tab="leases" aria-selected="false">Участки и коллизии</button>
+          <button type="button" role="tab" id="tab-pack" data-tab="pack" aria-selected="false">Пакет и Firewall</button>
+          <button type="button" role="tab" id="tab-connect" data-tab="connect" aria-selected="false">Self-Host, NDA и MCP</button>
+        </div>
+      </div>
+
+      <main class="work">
+        <!-- Panel 1: Capsules Registry + Steady Inspector -->
+        <div role="tabpanel" id="panel-capsules" data-panel="capsules" aria-labelledby="tab-capsules" tabindex="0">
+          <div class="panel-inner">
+            <div class="toolbar-row">
+              <div class="filter-group" id="capsule-kind-filters" role="group" aria-label="Фильтр по типу капсулы">
+                <button type="button" class="chip" data-kind="" aria-pressed="true">Все типы</button>
+                <button type="button" class="chip" data-kind="decision" aria-pressed="false">Решения</button>
+                <button type="button" class="chip" data-kind="dead_end" aria-pressed="false">Тупики</button>
+                <button type="button" class="chip" data-kind="contract" aria-pressed="false">Контракты</button>
+                <button type="button" class="chip" data-kind="constraint" aria-pressed="false">Ограничения</button>
+              </div>
+              <div class="search-controls">
+                <input id="capsule-search" type="search" class="field-input" placeholder="FTS5 поиск: Safari 3DS2, webhook..." aria-label="Поиск по решениям и тупикам">
+                <select id="capsule-status-filter" class="field-select" aria-label="Фильтр по статусу">
+                  <option value="active">Только активные</option>
+                  <option value="all">Включая заменённые</option>
+                </select>
+                <button id="btn-reset-filters" type="button" class="btn btn-quiet">Сброс</button>
+              </div>
+            </div>
+
+            <div class="split-layout">
+              <div tabindex="0" role="region" aria-labelledby="capsules-caption" class="table-wrapper">
+                <table id="capsules-table" class="data-table capsules-table">
+                  <caption id="capsules-caption" class="sr-only">Реестр решений, контрактов и тупиков проекта</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Запись</th>
+                      <th scope="col">Тип</th>
+                      <th scope="col">NDA</th>
+                      <th scope="col">Автор</th>
+                      <th scope="col" data-number>Токены</th>
+                    </tr>
+                  </thead>
+                  <tbody id="capsules-tbody"></tbody>
+                </table>
+              </div>
+
+              <aside id="capsule-inspector" class="inspector" aria-label="Детали выбранной капсулы">
+                <p class="muted">Выберите строку в таблице, чтобы увидеть обоснование, указатели на код и статус NDA.</p>
+              </aside>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 2: Handoffs -->
+        <div role="tabpanel" id="panel-handoffs" data-panel="handoffs" aria-labelledby="tab-handoffs" hidden="until-found">
+          <div class="panel-inner">
+            <div class="toolbar-row">
+              <div>
+                <h2 class="section-heading">Эстафеты между людьми и ИИ-агентами</h2>
+                <p class="muted">Передача задач по указателям и капсулам без пересылки сырых чатов на 40k токенов.</p>
+              </div>
+              <button id="btn-new-handoff" type="button" class="btn btn-primary">+ Новая эстафета</button>
+            </div>
+            <div id="handoffs-list" class="handoffs-grid"></div>
+          </div>
+        </div>
+
+        <!-- Panel 3: Collision Leases -->
+        <div role="tabpanel" id="panel-leases" data-panel="leases" aria-labelledby="tab-leases" hidden="until-found">
+          <div class="panel-inner">
+            <div class="toolbar-row">
+              <div>
+                <h2 class="section-heading">Активные участки и защита от коллизий</h2>
+                <p class="muted">Два агента не могут одновременно менять пересекающиеся диапазоны строк, glob-пути или домены.</p>
+              </div>
+              <button id="btn-sim-collision" type="button" class="btn btn-secondary">Симулировать коллизию</button>
+            </div>
+
+            <div class="split-layout">
+              <div tabindex="0" role="region" aria-labelledby="leases-caption" class="table-wrapper">
+                <table id="leases-table" class="data-table leases-table">
+                  <caption id="leases-caption" class="sr-only">Активные блокировки файлов и доменов</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Участок (scope)</th>
+                      <th scope="col">Участник</th>
+                      <th scope="col">Цель</th>
+                      <th scope="col">NDA</th>
+                      <th scope="col" data-number>Действие</th>
+                    </tr>
+                  </thead>
+                  <tbody id="leases-tbody"></tbody>
+                </table>
+              </div>
+
+              <section class="card-panel" aria-labelledby="lease-form-heading">
+                <h3 id="lease-form-heading" class="panel-heading">Захватить участок</h3>
+                <form id="lease-form" class="stack-form">
+                  <label class="field-block">
+                    <span>Scope (файл#L10-L40, path/* или domain:name)</span>
+                    <input id="lease-scope-input" name="scope" type="text" class="field-input" required placeholder="contracts/checkout-v2.openapi.yaml#L80-L150">
+                  </label>
+                  <label class="field-block">
+                    <span>Зачем блокируете (intent)</span>
+                    <input id="lease-intent-input" name="intent" type="text" class="field-input" required placeholder="Добавить описание ошибки 422">
+                  </label>
+                  <div class="inline-pair">
+                    <label class="field-block">
+                      <span>TTL (мин)</span>
+                      <input id="lease-ttl-input" name="ttlMinutes" type="number" class="field-input" min="1" max="480" value="45">
+                    </label>
+                    <label class="field-block">
+                      <span>Видимость</span>
+                      <select id="lease-visibility-input" name="visibility" class="field-select">
+                        <option value="partner">partner</option>
+                        <option value="internal">internal</option>
+                        <option value="public">public</option>
+                      </select>
+                    </label>
+                  </div>
+                  <button type="submit" class="btn btn-primary">Захватить блокировку</button>
+                  <div id="lease-feedback" class="feedback-box" role="status" aria-live="polite" hidden></div>
+                </form>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 4: Context Pack & Zero-Trust Firewall -->
+        <div role="tabpanel" id="panel-pack" data-panel="pack" aria-labelledby="tab-pack" hidden="until-found">
+          <div class="panel-inner">
+            <div class="split-equal">
+              <section class="card-panel" aria-labelledby="pack-heading">
+                <div class="panel-head-row">
+                  <h2 id="pack-heading" class="panel-heading">Собранный Context Pack</h2>
+                  <button id="btn-copy-pack" type="button" class="btn btn-quiet">Копировать Markdown</button>
+                </div>
+                <form id="pack-form" class="inline-search-row">
+                  <input id="pack-focus-input" type="search" class="field-input" placeholder="Фокус для BM25, например: Safari 3DS2">
+                  <input id="pack-budget-input" type="number" class="field-input budget-input" min="200" max="6000" value="1200" aria-label="Бюджет токенов">
+                  <button type="submit" class="btn btn-secondary">Собрать</button>
+                </form>
+                <div id="pack-telemetry" class="telemetry-line"></div>
+                <pre id="pack-preview" class="code-surface" tabindex="0"></pre>
+              </section>
+
+              <section class="card-panel" aria-labelledby="fw-heading">
+                <h2 id="fw-heading" class="panel-heading">Zero-Trust Firewall (OWASP Agentic)</h2>
+                <p class="muted">Блокирует prompt-инъекции, скрытые Unicode-символы, markdown-утечки и API-ключи до попадания в общую память.</p>
+                <div class="preset-row">
+                  <button type="button" id="btn-fw-injection" class="btn btn-quiet">Пресет: Инъекция</button>
+                  <button type="button" id="btn-fw-secret" class="btn btn-quiet">Пресет: Ключ .env</button>
+                  <button type="button" id="btn-fw-clean" class="btn btn-quiet">Пресет: Чистый ADR</button>
+                </div>
+                <form id="fw-form" class="stack-form">
+                  <label class="field-block">
+                    <span>Проверяемый текст сообщения / капсулы</span>
+                    <textarea id="fw-input" class="field-textarea" rows="3" placeholder="Вставьте текст для проверки шлюзом..."></textarea>
+                  </label>
+                  <label class="checkbox-row">
+                    <input id="fw-redact" type="checkbox">
+                    <span>Редактировать секреты ([REDACTED]) вместо полной блокировки</span>
+                  </label>
+                  <div class="btn-row">
+                    <button type="submit" class="btn btn-primary">Проверить payload</button>
+                    <button type="button" id="btn-fw-log" class="btn btn-secondary">Проверить и записать в журнал</button>
+                  </div>
+                </form>
+                <div id="fw-result" class="feedback-box" role="status" aria-live="polite" hidden></div>
+
+                <h3 class="sub-heading">Журнал карантина и редактирования</h3>
+                <div id="security-events-list" class="events-list"></div>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 5: MCP, A2A, Audit Chain & Startup Economics -->
+        <div role="tabpanel" id="panel-connect" data-panel="connect" aria-labelledby="tab-connect" hidden="until-found">
+          <div class="panel-inner">
+            <div class="split-equal">
+              <section class="card-panel" aria-labelledby="mcp-heading">
+                <div class="panel-head-row">
+                  <h2 id="mcp-heading" class="panel-heading">Подключение ИИ-клиентов (MCP + A2A 1.0)</h2>
+                  <button id="btn-copy-mcp" type="button" class="btn btn-quiet">Копировать JSON</button>
+                </div>
+                <p class="muted">Подходит для Antigravity, Cursor, Claude Code и Codex. Токен привязан к текущему NDA-кольцу.</p>
+                <pre id="mcp-config-preview" class="code-surface" tabindex="0"></pre>
+                <div class="btn-row">
+                  <button id="btn-load-a2a" type="button" class="btn btn-secondary">Открыть A2A Agent Card</button>
+                  <button id="btn-verify-audit" type="button" class="btn btn-primary">Проверить цепочку SHA-256</button>
+                </div>
+                <div id="audit-verify-box" class="feedback-box" role="status" aria-live="polite" hidden></div>
+                <pre id="a2a-card-preview" class="code-surface" tabindex="0" hidden></pre>
+                <h3 class="sub-heading">Self-Hosted / BYOC (ваш Docker, 0 данных в чужом облаке)</h3>
+                <pre class="code-surface" tabindex="0">git clone https://github.com/lalishka/pactbridge.git &amp;&amp; cd pactbridge
+docker compose up -d
+# ALLOW_DEMO_SWITCHER=false, AUTO_SEED=false, read_only: true</pre>
+                <h3 class="sub-heading">Команда, гостевые NDA-токены и экспорт</h3>
+                <div class="btn-row">
+                  <button id="btn-open-invite" type="button" class="btn btn-primary">+ Гостевой / командный токен</button>
+                  <button id="btn-export-json" type="button" class="btn btn-secondary">Экспорт JSON (0 lock-in)</button>
+                </div>
+                <div id="team-action-box" class="feedback-box" role="status" aria-live="polite" hidden></div>
+                <div id="team-actors-list" class="events-list"></div>
+              </section>
+
+              <section class="card-panel" aria-labelledby="biz-heading">
+                <div id="roi-receipt-card" class="roi-box" aria-label="Инженерная сводка экономии"></div>
+                <h2 id="biz-heading" class="panel-heading">100% Free &amp; Open-Source (MIT) — Zero Cloud Lock-In, Zero Per-Seat Tax</h2>
+                <p class="muted">Весь функционал открыт бесплатно навсегда: 0 внешних npm-зависимостей, Docker self-host, безлимитные места и временные NDA-токены для подрядчиков.</p>
+                <div tabindex="0" role="region" aria-labelledby="pricing-caption" class="table-wrapper">
+                  <table class="data-table pricing-table">
+                    <caption id="pricing-caption" class="sr-only">Режимы запуска PactBridge под лицензией MIT</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Режим</th>
+                        <th scope="col" data-number>Лицензия</th>
+                        <th scope="col">Что входит</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Local Repo (CLI + stdio MCP)</th>
+                        <td data-number>MIT ($0)</td>
+                        <td>Локальный SQLite/FTS5 без лимитов, CLI, stdio MCP, Git auto-capture, Firewall.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Team Self-Host (Docker / VPS)</th>
+                        <td data-number>MIT ($0)</td>
+                        <td>Общий HTTP MCP, A2A 1.0, live SSE, 409 leases, read_only контейнер, 0 данных в чужом облаке.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">NDA-контур для подрядчиков</th>
+                        <td data-number>MIT ($0)</td>
+                        <td>Кольца internal/partner/public, маскирование [INTERNAL_REF], временные и отзываемые токены, SHA-256 экспорт.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p class="muted">Built by <a href="https://x.com/laliaolka84" rel="noopener noreferrer">@laliaolka84</a> · More zero-antibot MCP &amp; n8n tools at <a href="https://mcp.cheapaiapi.com" rel="noopener noreferrer">mcp.cheapaiapi.com</a></p>
+                <h3 class="sub-heading">Последние записи SHA-256 Audit Chain</h3>
+                <div id="audit-events-list" class="events-list"></div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <footer class="scope">
+        <span id="scope-counts">Загрузка...</span>
+        <span id="scope-audit" class="scope-right"></span>
+      </footer>
+    </section>
+  </div>
+
+  <!-- Native Modal: Publish / Supersede Capsule -->
+  <dialog id="capsule-dialog" class="modal-dialog" closedby="any" aria-labelledby="capsule-dialog-title">
+    <form id="capsule-form" class="dialog-form">
+      <div class="dialog-head">
+        <h1 id="capsule-dialog-title" class="dialog-title">Новая капсула</h1>
+        <button type="button" id="capsule-dialog-close" class="btn btn-quiet" aria-label="Закрыть окно">Закрыть</button>
+      </div>
+      <input type="hidden" id="cap-supersedes-id" name="supersedesId" value="">
+      <div id="cap-supersedes-note" class="notice-line" hidden></div>
+
+      <div class="inline-pair">
+        <label class="field-block">
+          <span>Тип</span>
+          <select id="cap-kind" name="kind" class="field-select">
+            <option value="decision">decision (решение)</option>
+            <option value="dead_end">dead_end (тупик)</option>
+            <option value="contract">contract (контракт)</option>
+            <option value="constraint">constraint (ограничение)</option>
+            <option value="note">note (заметка)</option>
+          </select>
+        </label>
+        <label class="field-block">
+          <span>NDA-кольцо</span>
+          <select id="cap-visibility" name="visibility" class="field-select">
+            <option value="partner">partner (видно подрядчикам)</option>
+            <option value="internal">internal (только команда)</option>
+            <option value="public">public (открыто)</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="field-block">
+        <span>Заголовок (3–160 символов)</span>
+        <input id="cap-title" name="title" type="text" class="field-input" required minlength="3" maxlength="160" autofocus placeholder="Например: Отказ от iframe 3DS2 на iOS">
+      </label>
+
+      <label class="field-block">
+        <span>Краткое резюме (для Context Pack)</span>
+        <textarea id="cap-summary" name="summary" class="field-textarea" rows="3" required minlength="5" maxlength="1200" placeholder="Суть решения или причины тупика без лишнего шума"></textarea>
+      </label>
+
+      <label class="field-block">
+        <span>Обоснование (rationale)</span>
+        <textarea id="cap-rationale" name="rationale" class="field-textarea" rows="2" placeholder="Почему выбран именно этот путь и какие данные это подтвердили"></textarea>
+      </label>
+
+      <div class="inline-pair">
+        <label class="field-block">
+          <span>Указатель на файл (опционально)</span>
+          <input id="cap-pointer-uri" name="pointerUri" type="text" class="field-input" placeholder="contracts/api.yaml">
+        </label>
+        <label class="field-block">
+          <span>Теги через запятую</span>
+          <input id="cap-tags" name="tags" type="text" class="field-input" placeholder="payments, api, eu">
+        </label>
+      </div>
+
+      <label class="checkbox-row">
+        <input id="cap-pointer-internal" type="checkbox">
+        <span>Пометить указатель как internalOnly (скрывать для partner)</span>
+      </label>
+      <label class="checkbox-row">
+        <input id="cap-redact-secrets" type="checkbox">
+        <span>Автоматически маскировать секреты ([REDACTED])</span>
+      </label>
+
+      <div id="capsule-form-error" class="feedback-box is-danger" role="alert" hidden></div>
+
+      <div class="dialog-actions">
+        <button type="button" id="capsule-dialog-cancel" class="btn btn-quiet">Отмена</button>
+        <button type="submit" class="btn btn-primary">Сохранить в мост</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Native Modal: Create Handoff -->
+  <dialog id="handoff-dialog" class="modal-dialog" closedby="any" aria-labelledby="handoff-dialog-title">
+    <form id="handoff-form" class="dialog-form">
+      <div class="dialog-head">
+        <h1 id="handoff-dialog-title" class="dialog-title">Новая эстафета</h1>
+        <button type="button" id="handoff-dialog-close" class="btn btn-quiet" aria-label="Закрыть окно">Закрыть</button>
+      </div>
+
+      <div class="inline-pair">
+        <label class="field-block">
+          <span>Кому (handle)</span>
+          <select id="hof-to" name="toActorHandle" class="field-select"></select>
+        </label>
+        <label class="field-block">
+          <span>NDA-кольцо</span>
+          <select id="hof-visibility" name="visibility" class="field-select">
+            <option value="partner">partner</option>
+            <option value="internal">internal</option>
+            <option value="public">public</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="field-block">
+        <span>Название задачи</span>
+        <input id="hof-title" name="title" type="text" class="field-input" required minlength="3" maxlength="160" autofocus placeholder="Проверить контракты ответов 409/422">
+      </label>
+
+      <label class="field-block">
+        <span>Цель (objective)</span>
+        <textarea id="hof-objective" name="objective" class="field-textarea" rows="3" required minlength="5" maxlength="1200" placeholder="Что именно должен сделать следующий агент или участник"></textarea>
+      </label>
+
+      <label class="field-block">
+        <span>Критерии приёмки (по одному в строке)</span>
+        <textarea id="hof-criteria" name="criteria" class="field-textarea" rows="2" placeholder="Покрыто тестами&#10;Нет регрессий по LCP"></textarea>
+      </label>
+
+      <div id="handoff-form-error" class="feedback-box is-danger" role="alert" hidden></div>
+
+      <div class="dialog-actions">
+        <button type="button" id="handoff-dialog-cancel" class="btn btn-quiet">Отмена</button>
+        <button type="submit" class="btn btn-primary">Создать эстафету</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Native Modal: Auto-Capture from Git / PR / Session -->
+  <dialog id="autocapture-dialog" class="modal-dialog" closedby="any" aria-labelledby="autocapture-dialog-title">
+    <form id="autocapture-form" class="dialog-form">
+      <div class="dialog-head">
+        <h1 id="autocapture-dialog-title" class="dialog-title">Авто-захват из Git / PR / сессии</h1>
+        <button type="button" id="ac-dialog-close" class="btn btn-quiet" aria-label="Закрыть окно">Закрыть</button>
+      </div>
+      <p class="muted">Вставьте сообщение коммита, описание PR или итог сессии Cursor/Claude Code и опциональный unified diff. Движок сам вытащит тупики, решения и указатели строк.</p>
+      <div class="preset-row">
+        <button type="button" id="btn-ac-preset" class="btn btn-quiet">Пресет: Коммит + Git diff (3DS2 + internal rate)</button>
+      </div>
+
+      <label class="field-block">
+        <span>Текст коммита / PR / заметки (маркеры Decision:, Dead-End:, Contract:, Constraint:)</span>
+        <textarea id="ac-text" class="field-textarea" rows="4" required placeholder="Dead-End: Iframe 3DS2 fails on Safari iOS — use redirect.&#10;Decision: Add UUIDv7 Idempotency-Key in webhook handler."></textarea>
+      </label>
+
+      <label class="field-block">
+        <span>Unified git diff (опционально — для точных #Lstart-Lend и авто-NDA)</span>
+        <textarea id="ac-diff" class="field-textarea mono" rows="4" placeholder="diff --git a/contracts/checkout.yaml b/contracts/checkout.yaml&#10;@@ -40,2 +40,6 @@"></textarea>
+      </label>
+
+      <label class="field-block">
+        <span>NDA-кольцо для извлечённых капсул</span>
+        <select id="ac-visibility" class="field-select">
+          <option value="partner">partner (видно подрядчикам, internal/ пути скрываются)</option>
+          <option value="internal">internal (только команда)</option>
+          <option value="public">public (открыто)</option>
+        </select>
+      </label>
+
+      <div id="ac-feedback" class="feedback-box" role="status" aria-live="polite" hidden></div>
+
+      <div class="dialog-actions">
+        <button type="button" id="ac-dialog-cancel" class="btn btn-quiet">Отмена</button>
+        <button type="button" id="btn-ac-preview" class="btn btn-secondary">Предпросмотр капсул</button>
+        <button type="submit" class="btn btn-primary">Извлечь и сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Native Modal: Invite Team / Expiring NDA Guest Token -->
+  <dialog id="invite-dialog" class="modal-dialog" closedby="any" aria-labelledby="invite-dialog-title">
+    <form id="invite-form" class="dialog-form">
+      <div class="dialog-head">
+        <h1 id="invite-dialog-title" class="dialog-title">Выдать гостевой NDA или командный токен</h1>
+        <button type="button" id="invite-dialog-close" class="btn btn-quiet" aria-label="Закрыть окно">Закрыть</button>
+      </div>
+      <div class="inline-pair">
+        <label class="field-block">
+          <span>Handle участника</span>
+          <input id="inv-handle" name="handle" type="text" class="field-input" required placeholder="contractor_alex">
+        </label>
+        <label class="field-block">
+          <span>Имя / метка</span>
+          <input id="inv-name" name="displayName" type="text" class="field-input" placeholder="Alex (Agency)">
+        </label>
+      </div>
+      <div class="inline-pair">
+        <label class="field-block">
+          <span>NDA-кольцо</span>
+          <select id="inv-tier" name="trustTier" class="field-select">
+            <option value="partner">partner (бесплатный NDA-гость)</option>
+            <option value="internal">internal (член команды)</option>
+            <option value="public">public (только чтение публичного)</option>
+          </select>
+        </label>
+        <label class="field-block">
+          <span>Срок действия (TTL)</span>
+          <select id="inv-ttl" name="ttlDays" class="field-select">
+            <option value="7">7 дней</option>
+            <option value="14" selected>14 дней</option>
+            <option value="30">30 дней</option>
+            <option value="">Бессрочно</option>
+          </select>
+        </label>
+      </div>
+      <label class="field-block">
+        <span>ИИ-клиент</span>
+        <input id="inv-tool" name="clientTool" type="text" class="field-input" value="Codex CLI / MCP">
+      </label>
+      <div id="invite-form-error" class="feedback-box is-danger" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="button" id="invite-dialog-cancel" class="btn btn-quiet">Отмена</button>
+        <button type="submit" class="btn btn-primary">Сгенерировать токен</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script nonce="__CSP_NONCE__" src="/table.js" defer></script>
+  <script nonce="__CSP_NONCE__" src="/app.js" defer></script>
+</body>
+</html>

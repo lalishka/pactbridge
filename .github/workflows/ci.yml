@@ -1,0 +1,24 @@
+name: PactBridge CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run unit and integration tests
+        run: npm test
+      - name: Verify npm package contents
+        run: npm run pack:check
+      - name: Check frontend DOM sink hygiene
+        run: |
+          test -f public/app.js && test -f public/table.js && test -f public/index.html
+          ! (grep -nE 'innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(' public/app.js public/table.js | grep -v 'Zero innerHTML')
+          ! grep -niE '\bon(click|load|error|submit|change|input|keydown|keyup|mouseover|focus|blur)\s*=|javascript:' public/index.html

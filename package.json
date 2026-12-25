@@ -1,0 +1,50 @@
+{
+  "name": "pactbridge",
+  "version": "1.0.0",
+  "description": "Multiplayer AI collision locks, dead-end shield, auto-capture, NDA trust rings, zero-trust firewall, MCP, and A2A 1.0.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "public/",
+    "scripts/",
+    "Dockerfile",
+    "docker-compose.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "mcp",
+    "a2a",
+    "multiplayer-ai",
+    "cursor",
+    "claude-code",
+    "codex",
+    "sqlite-fts5",
+    "zero-trust",
+    "nda"
+  ],
+  "bin": {
+    "pact": "./bin/pact.mjs",
+    "pactbridge": "./bin/pact.mjs",
+    "pact-mcp": "./bin/pact-mcp.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lalishka/pactbridge.git"
+  },
+  "homepage": "https://github.com/lalishka/pactbridge#readme",
+  "bugs": {
+    "url": "https://github.com/lalishka/pactbridge/issues"
+  },
+  "scripts": {
+    "start": "node --no-warnings src/server.mjs",
+    "seed": "node --no-warnings scripts/seed-demo.mjs",
+    "test": "node --no-warnings --test test/*.test.mjs",
+    "pack:check": "npm pack --dry-run"
+  },
+  "license": "MIT"
+}
